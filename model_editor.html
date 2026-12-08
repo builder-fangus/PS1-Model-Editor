@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PS1 3D Model Editor — PsyQ Low-Poly CAD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #121417;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    canvas {
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      touch-action: none;
+    }
+    /* Custom retro PS1 scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #181b20;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3b4252;
+      border-radius: 3px;
+    }
+    .ps1-panel {
+      background: #1a1d24;
+      border: 1px solid #2e3440;
+      border-radius: 8px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 4px 12px rgba(0,0,0,0.35);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .ps1-header {
+      background: linear-gradient(90deg, #232832 0%, #1c2028 100%);
+      border-bottom: 1px solid #2e3440;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #cbd5e1;
+    }
+    .ps1-btn {
+      background: #282e3a;
+      border: 1px solid #3f4756;
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all 0.12s ease;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ps1-btn:hover {
+      background: #343c4b;
+      border-color: #5c677d;
+    }
+    .ps1-btn:active {
+      transform: translateY(1px);
+    }
+    .ps1-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(37, 99, 235, 0.35);
+    }
+    .ps1-btn-accent {
+      background: linear-gradient(180deg, #0070d1 0%, #00529b 100%);
+      border: 1px solid #38bdf8;
+      color: #fff;
+      font-weight: 600;
+    }
+    .ps1-btn-accent:hover {
+      background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+    }
+    .ps1-btn-danger {
+      background: #3f1d24;
+      border: 1px solid #7f1d1d;
+      color: #fca5a5;
+    }
+    .ps1-btn-danger:hover {
+      background: #58212b;
+    }
+    /* Toast notification */
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP TOOLBAR -->
+  <header class="bg-[#181b21] border-b border-[#2e3440] px-3 py-2 flex flex-wrap items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-3">
+      <!-- Retro PS1 style colored logo badge -->
+      <div class="flex items-center gap-2 bg-[#111318] border border-[#2e3440] px-2.5 py-1 rounded-lg">
+        <span class="inline-block w-2.5 h-2.5 rounded-sm bg-[#df0024]"></span>
+        <span class="inline-block w-2.5 h-2.5 rounded-sm bg-[#00a99d]"></span>
+        <span class="inline-block w-2.5 h-2.5 rounded-sm bg-[#f3c300]"></span>
+        <span class="inline-block w-2.5 h-2.5 rounded-sm bg-[#2e6db4]"></span>
+        <span class="font-bold text-sm tracking-wide text-white ml-1">PSX<span class="text-sky-400">CAD</span> 1.0</span>
+      </div>
+
+      <!-- Tools -->
+      <div class="flex items-center gap-1.5 bg-[#121419] p-1 rounded-lg border border-[#2a303c]">
+        <button id="tool-select" class="ps1-btn active" title="Выделение и перемещение вершин/треугольников">
+          <span>↖ Выделение / Движение</span>
+        </button>
+        <button id="tool-draw" class="ps1-btn" title="Кликните 3 раза на сетке, чтобы нарисовать треугольник">
+          <span>△ Рисовать треугольник</span>
+        </button>
+      </div>
+
+      <!-- Triangle Actions -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-scale-down" class="ps1-btn" title="Уменьшить выделенный треугольник (-15%)">
+          <span>⊖ Масштаб -</span>
+        </button>
+        <button id="btn-scale-up" class="ps1-btn" title="Увеличить выделенный треугольник (+15%)">
+          <span>⊕ Масштаб +</span>
+        </button>
+        <button id="btn-duplicate" class="ps1-btn" title="Дублировать выделенный треугольник">
+          <span>⧉ Копия</span>
+        </button>
+        <button id="btn-delete" class="ps1-btn ps1-btn-danger" title="Удалить выделенный треугольник">
+          <span>✕ Удалить</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Controls: Presets, Texture & Export -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <select id="preset-select" class="bg-[#232832] border border-[#3f4756] text-xs text-slate-200 rounded-md px-2.5 py-1.5 outline-none cursor-pointer">
+        <option value="lara" selected>Пресет: Героиня PS1 (как на фото)</option>
+        <option value="crate">Пресет: Ящик PS1 (Куб)</option>
+        <option value="ship">Пресет: Истребитель Wipeout</option>
+        <option value="crystal">Пресет: Кристалл Сохранения</option>
+        <option value="empty">Очистить сцену</option>
+      </select>
+
+      <label class="ps1-btn cursor-pointer" title="Загрузить PNG текстуру (авто-ресайз 128x128)">
+        <span>🖼️ Загрузить .PNG (128×128)</span>
+        <input type="file" id="texture-upload" accept="image/png,image/jpeg,image/webp" class="hidden" />
+      </label>
+
+      <button id="btn-export-h" class="ps1-btn ps1-btn-accent" title="Скачать C-заголовок (.H) с геометрией и текстурой 128x128 внутри">
+        <span>💾 Экспорт в .H (+Текстура)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- STATUS / HINT BAR -->
+  <div class="bg-[#15181e] border-b border-[#262b36] px-3 py-1 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+    <div id="status-text">
+      Режим: <strong class="text-sky-400">Выделение</strong> — тащите вершины (кружки) или центр треугольника по клеткам. Колёсико/кнопки масштабируют треугольник.
+    </div>
+    <div class="mono text-slate-300 flex items-center gap-3">
+      <span>Треугольников: <strong id="stat-tris" class="text-amber-400">0</strong></span>
+      <span>Выбран: <strong id="stat-selected" class="text-emerald-400">#0</strong></span>
+      <span>Текстура: <strong class="text-sky-400">128×128 px</strong></span>
+    </div>
+  </div>
+
+  <!-- MAIN 5-SECTION WORKSPACE -->
+  <main class="flex-1 p-2 grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-[calc(100vh-88px)]">
+    
+    <!-- LEFT COLUMN: 3 ORTHOGRAPHIC 2D GRID VIEWS ("Листочек в клеточку") -->
+    <div class="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+      
+      <!-- SECTION 1: TOP VIEW (XZ) -->
+      <section class="ps1-panel min-h-[210px]">
+        <div class="ps1-header">
+          <div class="flex items-center gap-2">
+            <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 mono text-[10px]">1</span>
+            <span>ВИД СВЕРХУ (X / Z) — Лист в клетку</span>
+          </div>
+          <span class="mono text-[10px] text-slate-400">Шаг сетки: 16 ед.</span>
+        </div>
+        <div class="relative flex-1 w-full h-full min-h-[175px]" id="wrap-top">
+          <canvas id="canvas-top" class="w-full h-full"></canvas>
+        </div>
+      </section>
+
+      <!-- SECTION 2: FRONT VIEW (XY) -->
+      <section class="ps1-panel min-h-[210px]">
+        <div class="ps1-header">
+          <div class="flex items-center gap-2">
+            <span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 mono text-[10px]">2</span>
+            <span>ВИД СПЕРЕДИ (X / Y) — Лист в клетку</span>
+          </div>
+          <span class="mono text-[10px] text-slate-400">Шаг сетки: 16 ед.</span>
+        </div>
+        <div class="relative flex-1 w-full h-full min-h-[175px]" id="wrap-front">
+          <canvas id="canvas-front" class="w-full h-full"></canvas>
+        </div>
+      </section>
+
+      <!-- SECTION 3: SIDE VIEW (ZY) -->
+      <section class="ps1-panel sm:col-span-2 lg:col-span-1 min-h-[210px]">
+        <div class="ps1-header">
+          <div class="flex items-center gap-2">
+            <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 mono text-[10px]">3</span>
+            <span>ВИД СБОКУ (Z / Y) — Лист в клетку</span>
+          </div>
+          <span class="mono text-[10px] text-slate-400">Шаг сетки: 16 ед.</span>
+        </div>
+        <div class="relative flex-1 w-full h-full min-h-[175px]" id="wrap-side">
+          <canvas id="canvas-side" class="w-full h-full"></canvas>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- RIGHT COLUMN: UV TEXTURE EDITOR (4) + 3D PS1 WOBBLY VIEWPORT (5) -->
+    <div class="lg:col-span-7 flex flex-col gap-2">
+      
+      <!-- SECTION 5: 3D PS1 VIEWPORT (TOP PRIORITY / LARGE) -->
+      <section class="ps1-panel flex-[1.45] min-h-[340px]">
+        <div class="ps1-header flex-wrap gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 mono text-[10px]">5</span>
+            <span>3D ВЬЮПОРТ PLAYSTATION 1 (GTE Дрожание)</span>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="flex items-center gap-1.5 text-[11px] bg-[#14171d] px-2 py-0.5 rounded border border-[#2e3440] cursor-pointer" title="Аутентичное дрожание вершин PS1 (GTE integer snap)">
+              <input type="checkbox" id="chk-jitter" checked class="accent-sky-500" />
+              <span>Дрожание PS1</span>
+            </label>
+            <select id="jitter-level" class="bg-[#14171d] border border-[#2e3440] text-[11px] rounded px-1.5 py-0.5 text-slate-200">
+              <option value="160">Сильное (160×120)</option>
+              <option value="256" selected>Классика PS1 (256×192)</option>
+              <option value="320">Высокое (320×240)</option>
+            </select>
+            <label class="flex items-center gap-1.5 text-[11px] bg-[#14171d] px-2 py-0.5 rounded border border-[#2e3440] cursor-pointer">
+              <input type="checkbox" id="chk-wireframe" checked class="accent-sky-500" />
+              <span>Сетка</span>
+            </label>
+            <label class="flex items-center gap-1.5 text-[11px] bg-[#14171d] px-2 py-0.5 rounded border border-[#2e3440] cursor-pointer">
+              <input type="checkbox" id="chk-autorotate" checked class="accent-sky-500" />
+              <span>Авто-вращение</span>
+            </label>
+          </div>
+        </div>
+        <div class="relative flex-1 w-full h-full bg-[#0c0e12]" id="wrap-3d">
+          <canvas id="canvas-3d" class="w-full h-full"></canvas>
+          <!-- Overlay retro PS1 HUD -->
+          <div class="absolute bottom-2 left-2 pointer-events-none bg-black/60 backdrop-blur-xs border border-white/10 rounded px-2 py-1 text-[10px] mono text-slate-300">
+            ЛКМ / Палец: Вращать модель • Колёсико: Зум • GTE Snap: <span id="hud-res" class="text-emerald-400">256×192</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: UV MAPPING & 128x128 TEXTURE EDITOR -->
+      <section class="ps1-panel flex-1 min-h-[250px]">
+        <div class="ps1-header flex-wrap gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 mono text-[10px]">4</span>
+            <span>ТЕКСТУРА 128×128 (.PNG) & UV-РАЗВЁРТКА</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-reset-uv" class="ps1-btn text-[11px] py-0.5 px-2" title="Сбросить UV координаты выбранного треугольника">
+              ↺ Сброс UV
+            </button>
+            <button id="btn-gen-tex" class="ps1-btn text-[11px] py-0.5 px-2" title="Сгенерировать тестовую PS1 текстуру">
+              🎲 Тест-текстура
+            </button>
+          </div>
+        </div>
+        <div class="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2 p-2 bg-[#14171d]">
+          <!-- Interactive UV Canvas -->
+          <div class="sm:col-span-7 relative min-h-[190px] bg-[#0e1015] rounded border border-[#2e3440] overflow-hidden" id="wrap-uv">
+            <canvas id="canvas-uv" class="w-full h-full"></canvas>
+          </div>
+          <!-- Texture Info & Scale Controls -->
+          <div class="sm:col-span-5 flex flex-col justify-between bg-[#191d24] rounded border border-[#2a303c] p-2.5 text-xs">
+            <div class="space-y-2">
+              <div class="font-semibold text-slate-200 border-b border-[#2e3440] pb-1">
+                Параметры треугольника <span id="uv-tri-id" class="text-sky-400 mono">#0</span>
+              </div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">
+                Перетаскивайте вершины <span class="text-amber-300 font-semibold">UV</span> на текстуре слева, чтобы натянуть нужный кусок картинки на выбранный треугольник.
+              </p>
+              
+              <!-- Scale Slider for selected triangle -->
+              <div class="pt-1">
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-slate-300">Масштаб треугольника:</span>
+                  <span class="mono text-sky-400" id="scale-readout">100%</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button id="btn-uv-scale-down" class="ps1-btn px-2 py-1 text-xs">-10%</button>
+                  <button id="btn-uv-scale-up" class="ps1-btn px-2 py-1 text-xs">+10%</button>
+                  <button id="btn-flip-uv" class="ps1-btn px-2 py-1 text-xs flex-1 justify-center">⇄ Отразить UV</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-2 pt-2 border-t border-[#2e3440] flex items-center justify-between text-[11px] text-slate-400">
+              <span>Формат: 15-bit RGB555</span>
+              <span class="mono text-emerald-400">128×128 px</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- MODAL FOR .H CODE PREVIEW & DOWNLOAD -->
+  <div id="export-modal" class="fixed inset-0 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-[#1a1d24] border border-[#3b4252] rounded-xl max-w-3xl w-full flex flex-col max-h-[85vh] shadow-2xl">
+      <div class="px-4 py-3 border-b border-[#2e3440] flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-sky-400 font-bold mono">model.h</span>
+          <span class="text-xs text-slate-400">— Геометрия + встроенная текстура 128×128 (RGB555) для PS1 SDK</span>
+        </div>
+        <button id="close-modal" class="text-slate-400 hover:text-white text-lg px-2">✕</button>
+      </div>
+      <div class="p-3 flex-1 overflow-auto bg-[#0f1116]">
+        <pre id="export-code-preview" class="mono text-[11px] text-emerald-300 leading-relaxed whitespace-pre overflow-x-auto"></pre>
+      </div>
+      <div class="px-4 py-3 border-t border-[#2e3440] flex items-center justify-end gap-2 bg-[#161920]">
+        <button id="btn-copy-h" class="ps1-btn">📋 Копировать код</button>
+        <button id="btn-download-h" class="ps1-btn ps1-btn-accent">⬇ Скачать model.h</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST MESSAGE BOX (NO alert() USED) -->
+  <div id="toast" class="fixed bottom-4 right-4 bg-[#1e293b] border border-sky-500/50 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-medium opacity-0 pointer-events-none translate-y-2 z-50">
+    Сообщение
+  </div>
+
+<script>
+/**
+ * PS1 3D MODEL EDITOR (PsyQ Low-Poly CAD)
+ * Single-file implementation with:
+ * - 3 Orthographic 2D grid canvases ("листочек в клеточку")
+ * - 128x128 PNG auto-resizer & UV coordinate editor
+ * - PS1 GTE-style 3D viewport with vertex jitter ("дрожащая картинка") & affine texture mapping
+ * - C Header (.h) exporter for PlayStation 1
+ */
+
+// ==========================================
+// 1. GLOBAL STATE & DATA STRUCTURES
+// ==========================================
+const TEX_SIZE = 128; // Mandatory 128x128 texture size for PS1 CLUT/Texture page
+const GRID_STEP = 16; // Snap grid step in 3D units
+
+const state = {
+  triangles: [],          // Array of { v: [{x,y,z}, {x,y,z}, {x,y,z}], uv: [{u,v}, {u,v}, {u,v}] }
+  selectedTri: 0,         // Index of currently selected triangle
+  tool: 'select',         // 'select' | 'draw'
+  draftPoints: [],        // Points clicked while drawing a new triangle in a 2D view
+  draftView: null,        // Which view ('top' | 'front' | 'side') started the draft triangle
+  
+  // 3D Viewport camera & PS1 GTE effects
+  camYaw: 0.65,
+  camPitch: 0.42,
+  camDist: 340,
+  autoRotate: true,
+  jitterEnabled: true,
+  jitterResX: 256,        // Lower = stronger PS1 vertex wobble
+  showWireframe: true,
+  
+  // Active drag interaction
+  drag: null              // { type: 'vertex'|'tri'|'uv'|'orbit', view, triIdx, vertIdx, startX, startY, origVerts }
+};
+
+// Offscreen 128x128 texture canvas & pixel buffer
+const texCanvas = document.createElement('canvas');
+texCanvas.width = TEX_SIZE;
+texCanvas.height = TEX_SIZE;
+const texCtx = texCanvas.getContext('2d', { willReadFrequently: true });
+texCtx.imageSmoothingEnabled = false;
+let texImageData = null;
+
+// ==========================================
+// 2. UTILITY & NOTIFICATION HELPERS
+// ==========================================
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.remove('opacity-0', 'translate-y-2');
+  toast.classList.add('opacity-100', 'translate-y-0');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => {
+    toast.classList.remove('opacity-100', 'translate-y-0');
+    toast.classList.add('opacity-0', 'translate-y-2');
+  }, 2600);
+}
+
+function snapToGrid(val, step = GRID_STEP) {
+  return Math.round(val / step) * step;
+}
+
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function updateStats() {
+  document.getElementById('stat-tris').textContent = state.triangles.length;
+  const selText = state.triangles.length > 0 && state.selectedTri >= 0
+    ? `#${state.selectedTri}`
+    : 'Нет';
+  document.getElementById('stat-selected').textContent = selText;
+  document.getElementById('uv-tri-id').textContent = selText;
+}
+
+// ==========================================
+// 3. PROCEDURAL RETRO PS1 TEXTURE & PNG RESIZER
+// ==========================================
+function generateDefaultTexture(theme = 'crate') {
+  texCtx.imageSmoothingEnabled = false;
+  if (theme === 'crate') {
+    // Classic PS1 Crash Bandicoot / Metal Gear style tech crate 128x128
+    texCtx.fillStyle = '#8b5a2b';
+    texCtx.fillRect(0, 0, 128, 128);
+    // Plank lines
+    texCtx.fillStyle = '#5c3a18';
+    for (let y = 0; y < 128; y += 16) {
+      texCtx.fillRect(0, y, 128, 2);
+    }
+    // Outer metal/wood border
+    texCtx.strokeStyle = '#d49b54';
+    texCtx.lineWidth = 10;
+    texCtx.strokeRect(5, 5, 118, 118);
+    // Diagonal brace
+    texCtx.strokeStyle = '#b87d3b';
+    texCtx.lineWidth = 8;
+    texCtx.beginPath();
+    texCtx.moveTo(10, 10);
+    texCtx.lineTo(118, 118);
+    texCtx.stroke();
+    // Rivets
+    texCtx.fillStyle = '#e2e8f0';
+    [[12,12],[112,12],[12,112],[112,112]].forEach(([rx, ry]) => {
+      texCtx.fillRect(rx, ry, 4, 4);
+    });
+    // PSX stencil stamp
+    texCtx.fillStyle = '#fde047';
+    texCtx.font = 'bold 16px monospace';
+    texCtx.fillText('PSX-01', 34, 70);
+  } else if (theme === 'lara') {
+    // Authentic 128x128 PS1 character texture atlas matching the Tomb Raider PS1 screenshot (no pistols)
+    // 1. Quadrant (0..64, 0..64): Face with fierce expression, teeth, brows, eyes & deep mahogany hair
+    texCtx.fillStyle = '#b98256'; // Warm olive-tan PS1 skin from screenshot
+    texCtx.fillRect(0, 0, 64, 64);
+    // Cheek & jawline shading
+    texCtx.fillStyle = '#9a6840';
+    texCtx.fillRect(0, 22, 10, 42);
+    texCtx.fillRect(54, 22, 10, 42);
+    texCtx.fillRect(16, 56, 32, 8);
+    // Forehead & cheekbone highlights
+    texCtx.fillStyle = '#cc9568';
+    texCtx.fillRect(16, 22, 32, 8);
+    texCtx.fillRect(12, 38, 12, 10);
+    texCtx.fillRect(40, 38, 12, 10);
+
+    // Deep mahogany / dark auburn hair (0..64, 0..22)
+    texCtx.fillStyle = '#2d0b08';
+    texCtx.fillRect(0, 0, 64, 22);
+    texCtx.fillStyle = '#4a140e';
+    texCtx.fillRect(6, 3, 52, 6);
+
+    // Tile 1 (0..64, 0..64): Face (with skin border around facial features so cheeks/sides map cleanly)
+    texCtx.fillStyle = '#9e7240'; // Exact olive-tan skin tone from swatch #3
+    texCtx.fillRect(0, 0, 64, 64);
+    // Subtle vertical skin shading gradient matching swatch #3
+    texCtx.fillStyle = '#8d6335';
+    texCtx.fillRect(0, 0, 10, 64);
+    texCtx.fillRect(54, 0, 10, 64);
+
+    // Central face portrait (x: 12..52, y: 12..56) matching swatch #5
+    // Furrowed reddish-brown brows
+    texCtx.fillStyle = '#5a1d0c';
+    texCtx.fillRect(14, 17, 13, 2);
+    texCtx.fillRect(24, 19, 4, 2);
+    texCtx.fillRect(37, 17, 13, 2);
+    texCtx.fillRect(36, 19, 4, 2);
+    // Almond eyes with white sclera, dark outline & brown irises
+    texCtx.fillStyle = '#1b0c06';
+    texCtx.fillRect(15, 22, 11, 5);
+    texCtx.fillRect(38, 22, 11, 5);
+    texCtx.fillStyle = '#d6d3d1';
+    texCtx.fillRect(16, 23, 9, 3);
+    texCtx.fillRect(39, 23, 9, 3);
+    texCtx.fillStyle = '#2c1008';
+    texCtx.fillRect(19, 23, 4, 3);
+    texCtx.fillRect(42, 23, 4, 3);
+    // Nose bridge & nostrils shadow
+    texCtx.fillStyle = '#7c5328';
+    texCtx.fillRect(30, 24, 4, 11);
+    texCtx.fillStyle = '#593918';
+    texCtx.fillRect(28, 34, 8, 3);
+    // Snarling mouth with dark brown lips & bared teeth (swatch #5)
+    texCtx.fillStyle = '#33170b';
+    texCtx.fillRect(24, 40, 16, 10);
+    texCtx.fillStyle = '#a8a29e';
+    texCtx.fillRect(27, 43, 10, 5);
+    texCtx.fillStyle = '#44403c';
+    texCtx.fillRect(27, 45, 10, 1);
+
+    // Tile 2 (64..128, 0..64): Muted grey-sage tank top fabric (exact pattern from swatch #6) + tan straps
+    texCtx.fillStyle = '#68776c'; // Base sage-grey from swatch #6
+    texCtx.fillRect(64, 0, 64, 64);
+    // Stepped pixel shadows matching swatch #6
+    texCtx.fillStyle = '#515e54';
+    texCtx.fillRect(68, 4, 12, 6);
+    texCtx.fillRect(76, 8, 16, 6);
+    texCtx.fillRect(92, 12, 24, 6);
+    texCtx.fillRect(112, 8, 12, 6);
+    // Lower chest / rib stepped shadow bands from swatch #6
+    texCtx.fillRect(92, 32, 30, 4);
+    texCtx.fillRect(80, 40, 40, 5);
+    texCtx.fillRect(66, 44, 24, 4);
+    texCtx.fillRect(90, 54, 34, 6);
+    // Lighter sage highlight band across chest
+    texCtx.fillStyle = '#7b8a7e';
+    texCtx.fillRect(68, 16, 52, 14);
+    // Tan backpack straps on upper shoulders (swatch #3 color)
+    texCtx.fillStyle = '#9e7240';
+    texCtx.fillRect(64, 0, 9, 18);
+    texCtx.fillRect(119, 0, 9, 18);
+
+    // Tile 3 (0..64, 64..128): Dark olive shorts (swatch #1) + Black belt & gold buckle (swatch #2)
+    // Lower half (y: 82..128): Dark olive-brown mottled shorts fabric from swatch #1
+    texCtx.fillStyle = '#584a27';
+    texCtx.fillRect(0, 82, 64, 46);
+    texCtx.fillStyle = '#45391c';
+    texCtx.fillRect(14, 92, 18, 14);
+    texCtx.fillRect(42, 86, 16, 16);
+    texCtx.fillRect(6, 110, 22, 12);
+    texCtx.fillStyle = '#6b5b32';
+    texCtx.fillRect(4, 86, 14, 10);
+    texCtx.fillRect(32, 104, 18, 12);
+
+    // Upper strip (y: 64..82): Black belt with central vertical-sheen gold buckle from swatch #2
+    texCtx.fillStyle = '#141210';
+    texCtx.fillRect(0, 64, 64, 18);
+    // Gold buckle (x: 20..44, y: 64..82) matching swatch #2 vertical bronze/gold sheen
+    texCtx.fillStyle = '#9c8344';
+    texCtx.fillRect(20, 64, 24, 18);
+    texCtx.fillStyle = '#c5ad63';
+    texCtx.fillRect(22, 64, 6, 18);
+    texCtx.fillRect(36, 64, 6, 18);
+    texCtx.fillStyle = '#826438';
+    texCtx.fillRect(29, 64, 6, 18);
+
+    // Tile 4 (64..128, 64..128): Deep mahogany hair (swatch #4), skin (swatch #3), gloves & holsters/boots
+    // Top-left sub-block (64..96, 64..96): Deep dark mahogany hair from swatch #4
+    texCtx.fillStyle = '#180806';
+    texCtx.fillRect(64, 64, 32, 32);
+    texCtx.fillStyle = '#290e0a';
+    texCtx.fillRect(68, 68, 24, 10);
+    texCtx.fillRect(66, 82, 26, 8);
+
+    // Top-right sub-block (96..128, 64..96): Clean olive-tan skin from swatch #3 (arms, neck, thighs, calves)
+    texCtx.fillStyle = '#9e7240';
+    texCtx.fillRect(96, 64, 32, 32);
+    texCtx.fillStyle = '#8e6435';
+    texCtx.fillRect(120, 64, 8, 32);
+
+    // Bottom-left sub-block (64..96, 96..128): Black fingerless glove with skin cutout
+    texCtx.fillStyle = '#141210';
+    texCtx.fillRect(64, 96, 32, 32);
+    texCtx.fillStyle = '#9e7240';
+    texCtx.beginPath();
+    texCtx.arc(80, 112, 6, 0, Math.PI * 2);
+    texCtx.fill();
+
+    // Bottom-right sub-block (96..128, 96..128): Dark holsters & combat boots (no pistols)
+    texCtx.fillStyle = '#1c1917';
+    texCtx.fillRect(96, 96, 32, 32);
+    texCtx.fillStyle = '#38302a';
+    texCtx.fillRect(100, 100, 24, 10);
+    texCtx.fillRect(100, 114, 24, 10);
+  } else {
+    // Sci-Fi / Wipeout hull panels texture
+    texCtx.fillStyle = '#1e293b';
+    texCtx.fillRect(0, 0, 128, 128);
+    texCtx.fillStyle = '#0ea5e9';
+    texCtx.fillRect(0, 0, 128, 32);
+    texCtx.fillStyle = '#f43f5e';
+    texCtx.fillRect(0, 32, 128, 12);
+    // Checkerboard hazard stripe
+    for (let x = 0; x < 128; x += 8) {
+      texCtx.fillStyle = (x / 8) % 2 === 0 ? '#facc15' : '#0f172a';
+      texCtx.fillRect(x, 112, 8, 16);
+    }
+    // Tech grid lines
+    texCtx.strokeStyle = '#64748b';
+    texCtx.lineWidth = 1;
+    for (let i = 0; i < 128; i += 16) {
+      texCtx.beginPath();
+      texCtx.moveTo(i, 44);
+      texCtx.lineTo(i, 112);
+      texCtx.stroke();
+    }
+    // Cockpit glass gradient block
+    texCtx.fillStyle = '#38bdf8';
+    texCtx.fillRect(16, 56, 96, 40);
+    texCtx.fillStyle = '#e0f2fe';
+    texCtx.fillRect(24, 62, 40, 10);
+  }
+  quantizeTextureToPS1();
+}
+
+// Quantize colors to 15-bit RGB555 (authentic PS1 color depth) and cache ImageData
+function quantizeTextureToPS1() {
+  const img = texCtx.getImageData(0, 0, TEX_SIZE, TEX_SIZE);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    // PS1 uses 5 bits per channel (32 levels: multiples of 8)
+    d[i]     = (d[i] >> 3) << 3;
+    d[i + 1] = (d[i + 1] >> 3) << 3;
+    d[i + 2] = (d[i + 2] >> 3) << 3;
+    d[i + 3] = 255;
+  }
+  texCtx.putImageData(img, 0, 0);
+  texImageData = img;
+}
+
+// Handle .PNG file upload and auto-resize to 128x128
+document.getElementById('texture-upload').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      texCtx.imageSmoothingEnabled = false;
+      texCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+      // Auto-resize any input image directly to 128x128 pixels
+      texCtx.drawImage(img, 0, 0, TEX_SIZE, TEX_SIZE);
+      quantizeTextureToPS1();
+      showToast(`Текстура "${file.name}" сжата до 128×128 px (PS1 RGB555)!`);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+
+// ==========================================
+// 4. STARTER 3D MODEL PRESETS
+// ==========================================
+function loadPreset(name) {
+  state.draftPoints = [];
+  state.draftView = null;
+  if (name === 'empty') {
+    state.triangles = [];
+    state.selectedTri = -1;
+    updateStats();
+    showToast('Сцена очищена. Выберите инструмент «Рисовать треугольник».');
+    return;
+  }
+
+  if (name === 'crate') {
+    generateDefaultTexture('crate');
+    const s = 48;
+    // 12 triangles forming a textured 3D PS1 crate
+    const faces = [
+      // Front (+Z)
+      [[-s,-s,s], [s,-s,s], [s,s,s]],
+      [[-s,-s,s], [s,s,s], [-s,s,s]],
+      // Back (-Z)
+      [[s,-s,-s], [-s,-s,-s], [-s,s,-s]],
+      [[s,-s,-s], [-s,s,-s], [s,s,-s]],
+      // Right (+X)
+      [[s,-s,s], [s,-s,-s], [s,s,-s]],
+      [[s,-s,s], [s,s,-s], [s,s,s]],
+      // Left (-X)
+      [[-s,-s,-s], [-s,-s,s], [-s,s,s]],
+      [[-s,-s,-s], [-s,s,s], [-s,s,-s]],
+      // Top (+Y)
+      [[-s,s,s], [s,s,s], [s,s,-s]],
+      [[-s,s,s], [s,s,-s], [-s,s,-s]],
+      // Bottom (-Y)
+      [[-s,-s,-s], [s,-s,-s], [s,-s,s]],
+      [[-s,-s,-s], [s,-s,s], [-s,-s,s]],
+    ];
+    state.triangles = faces.map((tri, idx) => {
+      const isSecond = idx % 2 === 1;
+      return {
+        v: tri.map(([x, y, z]) => ({ x, y, z })),
+        uv: isSecond
+          ? [{ u: 4, v: 124 }, { u: 124, v: 4 }, { u: 4, v: 4 }]
+          : [{ u: 4, v: 124 }, { u: 124, v: 124 }, { u: 124, v: 4 }]
+      };
+    });
+    state.selectedTri = 0;
+    showToast('Загружен пресет: Ящик PS1 (12 треугольников)');
+  } else if (name === 'ship') {
+    generateDefaultTexture('ship');
+    // Low-poly Wipeout style anti-grav ship
+    state.triangles = [
+      // Nose top left & right
+      { v: [{x:0,y:16,z:80}, {x:-48,y:0,z:-48}, {x:0,y:24,z:-32}], uv: [{u:64,v:4}, {u:8,v:42}, {u:64,v:42}] },
+      { v: [{x:0,y:16,z:80}, {x:0,y:24,z:-32}, {x:48,y:0,z:-48}], uv: [{u:64,v:4}, {u:64,v:42}, {u:120,v:42}] },
+      // Cockpit canopy
+      { v: [{x:0,y:24,z:16}, {x:-16,y:16,z:-32}, {x:16,y:16,z:-32}], uv: [{u:64,v:58}, {u:28,v:94}, {u:100,v:94}] },
+      // Bottom hull
+      { v: [{x:0,y:16,z:80}, {x:48,y:0,z:-48}, {x:-48,y:0,z:-48}], uv: [{u:64,v:4}, {u:120,v:30}, {u:8,v:30}] },
+      // Rear engine backplate
+      { v: [{x:-48,y:0,z:-48}, {x:48,y:0,z:-48}, {x:0,y:24,z:-32}], uv: [{u:8,v:114}, {u:120,v:114}, {u:64,v:126}] },
+      // Left & Right stabilizer fins
+      { v: [{x:-32,y:8,z:-16}, {x:-64,y:24,z:-64}, {x:-48,y:0,z:-48}], uv: [{u:8,v:112}, {u:64,v:126}, {u:120,v:112}] },
+      { v: [{x:32,y:8,z:-16}, {x:48,y:0,z:-48}, {x:64,y:24,z:-64}], uv: [{u:8,v:112}, {u:120,v:112}, {u:64,v:126}] },
+    ];
+    state.selectedTri = 0;
+    showToast('Загружен пресет: Истребитель Wipeout (7 треугольников)');
+  } else if (name === 'crystal') {
+    generateDefaultTexture('ship');
+    const r = 48, h = 64;
+    const pts = [
+      {x:0,y:0,z:r}, {x:r,y:0,z:0}, {x:0,y:0,z:-r}, {x:-r,y:0,z:0}
+    ];
+    state.triangles = [];
+    for (let i = 0; i < 4; i++) {
+      const a = pts[i], b = pts[(i + 1) % 4];
+      state.triangles.push({
+        v: [{x:0,y:h,z:0}, {...a}, {...b}],
+        uv: [{u:64,v:58}, {u:20,v:94}, {u:108,v:94}]
+      });
+      state.triangles.push({
+        v: [{x:0,y:-h,z:0}, {...b}, {...a}],
+        uv: [{u:64,v:94}, {u:108,v:58}, {u:20,v:58}]
+      });
+    }
+    state.selectedTri = 0;
+    showToast('Загружен пресет: Кристалл сохранения PS1 (8 треугольников)');
+  } else if (name === 'lara') {
+    generateDefaultTexture('lara');
+    state.triangles = [];
+
+    const addTri = (v0, v1, v2, uv0, uv1, uv2) => {
+      state.triangles.push({
+        v: [{ x: v0[0], y: v0[1], z: v0[2] }, { x: v1[0], y: v1[1], z: v1[2] }, { x: v2[0], y: v2[1], z: v2[2] }],
+        uv: [{ u: uv0[0], v: uv0[1] }, { u: uv1[0], v: uv1[1] }, { u: uv2[0], v: uv2[1] }]
+      });
+    };
+    const addQuad = (a, b, c, d, uva, uvb, uvc, uvd) => {
+      addTri(a, b, c, uva, uvb, uvc);
+      addTri(a, c, d, uva, uvc, uvd);
+    };
+
+    // Helper: creates an anatomical 8-sided sculpted lofted mesh from cross-section rings
+    // Each ring: { y, zc (anatomical S-curve offset), rx (half-width), rz (half-depth), uvV }
+    // mode: 'frontSym' maps front (+Z) cleanly across uMin..uMax without mirroring back onto front;
+    //       'head' maps front face (+Z) to face tile and back/sides (-Z) to mahogany hair tile!
+    const addSculptedLoft = (rings, uMin, uMax, segs = 8, mode = 'frontSym') => {
+      const ringVerts = rings.map(r => {
+        const pts = [];
+        for (let i = 0; i < segs; i++) {
+          const ang = (i / segs) * Math.PI * 2;
+          const x = Math.sin(ang) * r.rx;
+          let z = Math.cos(ang) * r.rz + (r.zc || 0);
+          if (r.bust && Math.cos(ang) > 0.25) {
+            const bustWeight = Math.cos(ang) * (0.45 + 0.55 * Math.abs(Math.sin(ang * 2)));
+            z += r.bust * bustWeight;
+          }
+          if (r.glute && Math.cos(ang) < -0.25) {
+            z -= r.glute * (-Math.cos(ang));
+          }
+          pts.push([Math.round(x * 10) / 10, r.y, Math.round(z * 10) / 10]);
+        }
+        return pts;
+      });
+
+      const uCenter = (uMin + uMax) / 2;
+      const uHalf = (uMax - uMin) / 2;
+
+      for (let r = 0; r < rings.length - 1; r++) {
+        const vBot = rings[r].uvV;
+        const vTop = rings[r + 1].uvV;
+        for (let i = 0; i < segs; i++) {
+          const next = (i + 1) % segs;
+          const ang0 = (i / segs) * Math.PI * 2;
+          const ang1 = ((i + 1) / segs) * Math.PI * 2;
+          const midAng = ((i + 0.5) / segs) * Math.PI * 2;
+          const isBack = Math.cos(midAng) < -0.15;
+
+          if (mode === 'head' && isBack) {
+            // Map back & rear-sides of head directly onto the mahogany hair tile (66..94, 66..94)
+            addQuad(
+              ringVerts[r][i], ringVerts[r][next],
+              ringVerts[r + 1][next], ringVerts[r + 1][i],
+              [68, 92], [92, 92], [92, 68], [68, 68]
+            );
+          } else {
+            // Map X position smoothly across [uMin..uMax] so center (x=0) hits exact center of texture tile!
+            const nx0 = Math.sin(ang0);
+            const nx1 = Math.sin(ang1);
+            const u0 = Math.round(uCenter + nx0 * uHalf);
+            const u1 = Math.round(uCenter + nx1 * uHalf);
+            addQuad(
+              ringVerts[r][i], ringVerts[r][next],
+              ringVerts[r + 1][next], ringVerts[r + 1][i],
+              [u0, vBot], [u1, vBot], [u1, vTop], [u0, vTop]
+            );
+          }
+        }
+      }
+      return ringVerts;
+    };
+
+    // Helper: creates an anatomical limb tube along a 3D spine path (arms, legs, braid)
+    const addLimbTube = (joints, uvRect, segs = 6) => {
+      const [u0, v0, u1, v1] = uvRect;
+      const rings = joints.map(j => {
+        const pts = [];
+        for (let i = 0; i < segs; i++) {
+          const ang = (i / segs) * Math.PI * 2;
+          const x = j.x + Math.sin(ang) * j.rx;
+          const z = j.z + Math.cos(ang) * j.rz;
+          pts.push([Math.round(x * 10) / 10, j.y, Math.round(z * 10) / 10]);
+        }
+        return pts;
+      });
+      for (let r = 0; r < rings.length - 1; r++) {
+        const tv0 = Math.round(v1 - (r / (rings.length - 1)) * (v1 - v0));
+        const tv1 = Math.round(v1 - ((r + 1) / (rings.length - 1)) * (v1 - v0));
+        for (let i = 0; i < segs; i++) {
+          const next = (i + 1) % segs;
+          const tu0 = Math.round(u0 + (i / segs) * (u1 - u0));
+          const tu1 = Math.round(u0 + ((i + 1) / segs) * (u1 - u0));
+          addQuad(rings[r][i], rings[r][next], rings[r + 1][next], rings[r + 1][i], [tu0, tv0], [tu1, tv0], [tu1, tv1], [tu0, tv1]);
+        }
+      }
+    };
+
+    // 1. FULL-BODY TORSO, PELVIS, NECK & SCULPTED HEAD (S-curve profile matching reference sketch)
+    // Pelvis & Olive Shorts (y: -14 .. 4) -> mapped cleanly to Shorts tile (4..60, 84..124)
+    addSculptedLoft([
+      { y: -14, zc: -1.5, rx: 14.5, rz: 10.5, uvV: 124 }, // Shorts hem
+      { y: -5,  zc: -2.5, rx: 16.5, rz: 11.5, glute: 3.5, uvV: 104 }, // Full hips/glutes curve
+      { y: 4,   zc: -1.5, rx: 14.5, rz: 10.0, uvV: 84 }   // Top of shorts
+    ], 4, 60, 8);
+
+    // Utility Belt & Gold Buckle (y: 4 .. 11) -> centered on Belt/Buckle strip (2..62, 65..81)
+    addSculptedLoft([
+      { y: 4,  zc: -1.5, rx: 14.6, rz: 10.2, uvV: 81 },
+      { y: 11, zc: -0.5, rx: 12.6, rz: 9.0,  uvV: 65 }
+    ], 2, 62, 8);
+
+    // Waist, Ribcage, Bust & Shoulders in Sage Tank Top (y: 11 .. 47) -> Tank Top tile (66..126, 2..62)
+    addSculptedLoft([
+      { y: 11, zc: -0.5, rx: 12.2, rz: 8.6,  uvV: 62 }, // Narrow waist
+      { y: 21, zc: -1.8, rx: 13.5, rz: 9.2,  uvV: 46 }, // Lower ribs
+      { y: 31, zc: -1.0, rx: 15.8, rz: 10.5, bust: 5.2, uvV: 30 }, // Anatomical chest / bust
+      { y: 40, zc: 0.0,  rx: 17.5, rz: 10.0, bust: 2.2, uvV: 14 }, // Upper chest / clavicle
+      { y: 47, zc: -0.5, rx: 13.0, rz: 7.8,  uvV: 3  }  // Collar & straps
+    ], 66, 126, 8);
+
+    // Neck (y: 47 .. 57) -> Clean Skin tile (98..126, 66..94)
+    addSculptedLoft([
+      { y: 47, zc: -0.5, rx: 6.2, rz: 6.2, uvV: 94 },
+      { y: 57, zc: 1.5,  rx: 5.5, rz: 5.8, uvV: 66 }
+    ], 98, 126, 8);
+
+    // Sculpted Head: Front mapped to Face tile (4..60, 4..60), Back mapped to Hair tile (68..92, 68..92)
+    addSculptedLoft([
+      { y: 54, zc: 4.5,  rx: 4.2, rz: 5.2,  uvV: 60 }, // Chin
+      { y: 61, zc: 3.0,  rx: 8.8, rz: 9.5,  uvV: 50 }, // Jaw & snarling mouth
+      { y: 69, zc: 3.2,  rx: 9.8, rz: 10.8, uvV: 32 }, // Cheekbones & nose
+      { y: 76, zc: 2.0,  rx: 9.6, rz: 11.2, uvV: 18 }, // Eyes & angry brows
+      { y: 82, zc: 0.2,  rx: 7.8, rz: 9.8,  uvV: 6  }, // Forehead
+      { y: 85, zc: -1.0, rx: 3.5, rz: 4.5,  uvV: 2  }  // Crown
+    ], 4, 60, 8, 'head');
+
+    // Iconic Long Braid curving down the back -> Mahogany Hair tile (68..92, 68..92)
+    addLimbTube([
+      { x: 0, y: 74, z: -10.5, rx: 3.2, rz: 3.0 },
+      { x: 0, y: 62, z: -12.5, rx: 3.0, rz: 2.8 },
+      { x: 0, y: 46, z: -11.5, rx: 2.4, rz: 2.2 },
+      { x: 0, y: 30, z: -10.5, rx: 1.4, rz: 1.4 }
+    ], [68, 68, 92, 92], 6);
+
+    // 2. FULL-LENGTH LEGS (Thighs, Knees, Calves, Ankles, Combat Boots)
+    [-1, 1].forEach(side => {
+      const hipX = side * 8.2;
+      // Thigh & Knee -> Clean Skin tile (98..126, 66..94)
+      addLimbTube([
+        { x: hipX,        y: -13, z: -1.5, rx: 7.4, rz: 8.2 },
+        { x: hipX * 1.02, y: -25, z: -0.5, rx: 6.6, rz: 7.4 },
+        { x: hipX * 0.98, y: -38, z: 0.5,  rx: 5.6, rz: 6.2 },
+        { x: hipX * 0.95, y: -49, z: 1.2,  rx: 4.8, rz: 5.2 }
+      ], [98, 66, 126, 94], 8);
+
+      // Calf & Ankle -> Clean Skin tile (98..126, 66..94)
+      addLimbTube([
+        { x: hipX * 0.95, y: -49, z: 1.2,  rx: 4.8, rz: 5.2 },
+        { x: hipX * 0.96, y: -61, z: -1.8, rx: 5.3, rz: 6.0 },
+        { x: hipX * 0.94, y: -74, z: -1.2, rx: 3.8, rz: 4.2 },
+        { x: hipX * 0.92, y: -84, z: -0.8, rx: 3.2, rz: 3.6 }
+      ], [98, 66, 126, 94], 8);
+
+      // Sculpted Combat Boot & Foot -> Boots/Holsters tile (98..126, 98..126)
+      const bx = hipX * 0.92;
+      addLimbTube([
+        { x: bx, y: -82, z: -0.8, rx: 3.6, rz: 4.0 },
+        { x: bx, y: -88, z: 0.5,  rx: 4.0, rz: 5.5 },
+        { x: bx, y: -92, z: 2.2,  rx: 4.2, rz: 7.8 }
+      ], [98, 98, 126, 126], 6);
+      addQuad(
+        [bx - 3.8, -92, -5.2], [bx + 3.8, -92, -5.2],
+        [bx + 3.6, -92, 9.8],  [bx - 3.6, -92, 9.8],
+        [98, 120], [126, 120], [126, 126], [98, 126]
+      );
+    });
+
+    // 3. DUAL HIP HOLSTERS -> Holsters tile (98..126, 98..126)
+    [-1, 1].forEach(side => {
+      const hx = side * 15.8;
+      addLimbTube([
+        { x: hx,        y: -2,  z: -1.0, rx: 2.2, rz: 4.2 },
+        { x: hx * 1.04, y: -14, z: -1.0, rx: 2.4, rz: 4.5 },
+        { x: hx * 0.98, y: -25, z: -0.5, rx: 1.8, rz: 3.2 }
+      ], [98, 98, 126, 126], 6);
+    });
+
+    // 4. FULL ANATOMICAL ARMS & GLOVES
+    [-1, 1].forEach(side => {
+      // Shoulder -> Forearm -> Wrist -> Clean Skin tile (98..126, 66..94)
+      addLimbTube([
+        { x: side * 17.5, y: 42, z: -0.5, rx: 4.8, rz: 5.0 },
+        { x: side * 19.5, y: 30, z: -2.0, rx: 4.0, rz: 4.2 },
+        { x: side * 20.5, y: 18, z: -3.2, rx: 3.6, rz: 3.8 },
+        { x: side * 20.0, y: 6,  z: 0.5,  rx: 3.3, rz: 3.5 },
+        { x: side * 19.2, y: -4, z: 3.8,  rx: 2.6, rz: 2.8 }
+      ], [98, 66, 126, 94], 6);
+
+      // Fingerless Gloved Hand -> Glove tile (66..94, 98..126)
+      addLimbTube([
+        { x: side * 19.2, y: -4,  z: 3.8, rx: 2.7, rz: 3.0 },
+        { x: side * 19.4, y: -10, z: 4.8, rx: 2.4, rz: 3.6 },
+        { x: side * 18.8, y: -16, z: 4.2, rx: 1.6, rz: 2.6 }
+      ], [66, 98, 94, 126], 6);
+    });
+
+    // Frame full-body character nicely in the 3D PS1 viewport
+    state.camYaw = 0.55;
+    state.camPitch = 0.08;
+    state.camDist = 290;
+    state.selectedTri = 0;
+    showToast(`Загружена объёмная модель героини в полный рост (${state.triangles.length} треугольников)`);
+  }
+  updateStats();
+}
+
+// ==========================================
+// 5. TRIANGLE SCALING, DUPLICATION & DELETION
+// ==========================================
+function scaleSelectedTriangle(factor) {
+  const tri = state.triangles[state.selectedTri];
+  if (!tri) {
+    showToast('Нет выбранного треугольника для масштабирования');
+    return;
+  }
+  // Compute centroid of the triangle in 3D
+  const cx = (tri.v[0].x + tri.v[1].x + tri.v[2].x) / 3;
+  const cy = (tri.v[0].y + tri.v[1].y + tri.v[2].y) / 3;
+  const cz = (tri.v[0].z + tri.v[1].z + tri.v[2].z) / 3;
+
+  tri.v.forEach(pt => {
+    pt.x = Math.round(cx + (pt.x - cx) * factor);
+    pt.y = Math.round(cy + (pt.y - cy) * factor);
+    pt.z = Math.round(cz + (pt.z - cz) * factor);
+  });
+  showToast(`Треугольник #${state.selectedTri} масштабирован (×${factor.toFixed(2)})`);
+}
+
+document.getElementById('btn-scale-up').addEventListener('click', () => scaleSelectedTriangle(1.15));
+document.getElementById('btn-scale-down').addEventListener('click', () => scaleSelectedTriangle(0.85));
+document.getElementById('btn-uv-scale-up').addEventListener('click', () => scaleSelectedTriangle(1.10));
+document.getElementById('btn-uv-scale-down').addEventListener('click', () => scaleSelectedTriangle(0.90));
+
+document.getElementById('btn-duplicate').addEventListener('click', () => {
+  const tri = state.triangles[state.selectedTri];
+  if (!tri) return;
+  const copy = {
+    v: tri.v.map(p => ({ x: p.x + 16, y: p.y + 16, z: p.z })),
+    uv: tri.uv.map(u => ({ u: u.u, v: u.v }))
+  };
+  state.triangles.push(copy);
+  state.selectedTri = state.triangles.length - 1;
+  updateStats();
+  showToast(`Создана копия треугольника (#${state.selectedTri})`);
+});
+
+document.getElementById('btn-delete').addEventListener('click', () => {
+  if (state.selectedTri < 0 || state.triangles.length === 0) return;
+  state.triangles.splice(state.selectedTri, 1);
+  state.selectedTri = Math.min(state.selectedTri, state.triangles.length - 1);
+  updateStats();
+  showToast('Треугольник удалён');
+});
+
+document.getElementById('btn-reset-uv').addEventListener('click', () => {
+  const tri = state.triangles[state.selectedTri];
+  if (!tri) return;
+  tri.uv = [{ u: 8, v: 120 }, { u: 120, v: 120 }, { u: 64, v: 8 }];
+  showToast('UV-координаты сброшены');
+});
+
+document.getElementById('btn-flip-uv').addEventListener('click', () => {
+  const tri = state.triangles[state.selectedTri];
+  if (!tri) return;
+  tri.uv.forEach(pt => { pt.u = 128 - pt.u; });
+  showToast('UV отражены по горизонтали');
+});
+
+document.getElementById('btn-gen-tex').addEventListener('click', () => {
+  generateDefaultTexture(Math.random() > 0.5 ? 'crate' : 'ship');
+  showToast('Сгенерирована новая PS1 текстура 128×128');
+});
+
+// Tool switching
+function setTool(toolName) {
+  state.tool = toolName;
+  state.draftPoints = [];
+  state.draftView = null;
+  document.getElementById('tool-select').classList.toggle('active', toolName === 'select');
+  document.getElementById('tool-draw').classList.toggle('active', toolName === 'draw');
+  document.getElementById('status-text').innerHTML = toolName === 'select'
+    ? 'Режим: <strong class="text-sky-400">Выделение</strong> — тащите вершины (кружки) или центр треугольника по клеткам.'
+    : 'Режим: <strong class="text-amber-400">Рисование треугольника</strong> — кликните 3 точки на любом 2D-листе в клеточку!';
+}
+
+document.getElementById('tool-select').addEventListener('click', () => setTool('select'));
+document.getElementById('tool-draw').addEventListener('click', () => setTool('draw'));
+document.getElementById('preset-select').addEventListener('change', (e) => loadPreset(e.target.value));
+
+// ==========================================
+// 6. 2D ORTHOGRAPHIC GRID VIEWS ("Листочек в клеточку")
+// ==========================================
+const orthoViews = [
+  { id: 'top',   canvas: document.getElementById('canvas-top'),   wrap: document.getElementById('wrap-top'),   axes: ['x', 'z'], labels: ['X', 'Z'], color: '#10b981' },
+  { id: 'front', canvas: document.getElementById('canvas-front'), wrap: document.getElementById('wrap-front'), axes: ['x', 'y'], labels: ['X', 'Y'], color: '#38bdf8' },
+  { id: 'side',  canvas: document.getElementById('canvas-side'),  wrap: document.getElementById('wrap-side'),  axes: ['z', 'y'], labels: ['Z', 'Y'], color: '#f59e0b' }
+];
+
+// Convert world 2D coords to canvas screen pixels
+function worldToView(view, wx, wy) {
+  const cw = view.canvas.width;
+  const ch = view.canvas.height;
+  const scale = Math.min(cw, ch) / 220; // Fit roughly -110..+110 units
+  return {
+    sx: cw / 2 + wx * scale,
+    sy: ch / 2 - wy * scale,
+    scale
+  };
+}
+
+function viewToWorld(view, sx, sy) {
+  const cw = view.canvas.width;
+  const ch = view.canvas.height;
+  const scale = Math.min(cw, ch) / 220;
+  return {
+    wx: (sx - cw / 2) / scale,
+    wy: -(sy - ch / 2) / scale
+  };
+}
+
+function drawGridPaper(view) {
+  const ctx = view.ctx;
+  const w = view.canvas.width;
+  const h = view.canvas.height;
+  const { scale } = worldToView(view, 0, 0);
+  const stepPx = GRID_STEP * scale;
+
+  // Graph paper dark-blue/slate background ("листочек в клеточку")
+  ctx.fillStyle = '#10151d';
+  ctx.fillRect(0, 0, w, h);
+
+  // Minor grid lines (every 16 units = 1 cell)
+  ctx.strokeStyle = '#1d2736';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = (w / 2) % stepPx; x < w; x += stepPx) {
+    ctx.moveTo(Math.round(x) + 0.5, 0);
+    ctx.lineTo(Math.round(x) + 0.5, h);
+  }
+  for (let y = (h / 2) % stepPx; y < h; y += stepPx) {
+    ctx.moveTo(0, Math.round(y) + 0.5);
+    ctx.lineTo(w, Math.round(y) + 0.5);
+  }
+  ctx.stroke();
+
+  // Major grid lines (every 4 cells = 64 units)
+  const majorPx = stepPx * 4;
+  ctx.strokeStyle = '#273549';
+  ctx.beginPath();
+  for (let x = (w / 2) % majorPx; x < w; x += majorPx) {
+    ctx.moveTo(Math.round(x) + 0.5, 0);
+    ctx.lineTo(Math.round(x) + 0.5, h);
+  }
+  for (let y = (h / 2) % majorPx; y < h; y += majorPx) {
+    ctx.moveTo(0, Math.round(y) + 0.5);
+    ctx.lineTo(w, Math.round(y) + 0.5);
+  }
+  ctx.stroke();
+
+  // Origin axes (0,0)
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 0);
+  ctx.lineTo(w / 2, h);
+  ctx.moveTo(0, h / 2);
+  ctx.lineTo(w, h / 2);
+  ctx.stroke();
+
+  // Axis labels
+  ctx.fillStyle = view.color;
+  ctx.font = 'bold 11px JetBrains Mono, monospace';
+  ctx.fillText(`+${view.labels[0]}`, w - 24, h / 2 - 6);
+  ctx.fillText(`+${view.labels[1]}`, w / 2 + 6, 14);
+}
+
+function renderOrthoView(view) {
+  drawGridPaper(view);
+  const ctx = view.ctx;
+  const [axH, axV] = view.axes;
+
+  // Draw all triangles
+  state.triangles.forEach((tri, idx) => {
+    const isSel = idx === state.selectedTri;
+    const pts = tri.v.map(v => worldToView(view, v[axH], v[axV]));
+
+    ctx.beginPath();
+    ctx.moveTo(pts[0].sx, pts[0].sy);
+    ctx.lineTo(pts[1].sx, pts[1].sy);
+    ctx.lineTo(pts[2].sx, pts[2].sy);
+    ctx.closePath();
+
+    ctx.fillStyle = isSel ? 'rgba(56, 189, 248, 0.22)' : 'rgba(148, 163, 184, 0.08)';
+    ctx.fill();
+
+    ctx.strokeStyle = isSel ? '#38bdf8' : '#64748b';
+    ctx.lineWidth = isSel ? 2 : 1.2;
+    ctx.stroke();
+
+    // Centroid handle for moving whole triangle
+    const cx = (pts[0].sx + pts[1].sx + pts[2].sx) / 3;
+    const cy = (pts[0].sy + pts[1].sy + pts[2].sy) / 3;
+    ctx.fillStyle = isSel ? '#facc15' : '#475569';
+    ctx.fillRect(cx - 3, cy - 3, 6, 6);
+
+    // Draw vertices for selected triangle
+    if (isSel) {
+      pts.forEach((p, vIdx) => {
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, 5, 0, Math.PI * 2);
+        ctx.fillStyle = ['#f43f5e', '#10b981', '#3b82f6'][vIdx];
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      });
+    }
+  });
+
+  // Draw in-progress triangle vertices if user is currently drawing in this view
+  if (state.tool === 'draw' && state.draftView === view.id && state.draftPoints.length > 0) {
+    const pts = state.draftPoints.map(p => worldToView(view, p.wx, p.wy));
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.sx, p.sy);
+      else ctx.lineTo(p.sx, p.sy);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    pts.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#facc15';
+      ctx.fill();
+    });
+  }
+}
+
+// Point-in-triangle test in 2D
+function pointInTri2D(px, py, p0, p1, p2) {
+  const area = 0.5 * (-p1.sy * p2.sx + p0.sy * (-p1.sx + p2.sx) + p0.sx * (p1.sy - p2.sy) + p1.sx * p2.sy);
+  const s = 1 / (2 * area) * (p0.sy * p2.sx - p0.sx * p2.sy + (p2.sy - p0.sy) * px + (p0.sx - p2.sx) * py);
+  const t = 1 / (2 * area) * (p0.sx * p1.sy - p0.sy * p1.sx + (p0.sy - p1.sy) * px + (p1.sx - p0.sx) * py);
+  return s >= 0 && t >= 0 && (1 - s - t) >= 0;
+}
+
+// Setup mouse & touch interactions for each 2D grid view
+orthoViews.forEach(view => {
+  view.ctx = view.canvas.getContext('2d');
+
+  const getPos = (e) => {
+    const rect = view.canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      sx: (clientX - rect.left) * (view.canvas.width / rect.width),
+      sy: (clientY - rect.top) * (view.canvas.height / rect.height)
+    };
+  };
+
+  const onDown = (e) => {
+    e.preventDefault();
+    const { sx, sy } = getPos(e);
+    const [axH, axV] = view.axes;
+
+    // TOOL: DRAW NEW TRIANGLE (3 clicks on grid)
+    if (state.tool === 'draw') {
+      if (state.draftView && state.draftView !== view.id) {
+        state.draftPoints = [];
+      }
+      state.draftView = view.id;
+      const wPos = viewToWorld(view, sx, sy);
+      const snapped = { wx: snapToGrid(wPos.wx), wy: snapToGrid(wPos.wy) };
+      state.draftPoints.push(snapped);
+
+      if (state.draftPoints.length === 3) {
+        // Construct 3D triangle using the 2 axes of this view, 3rd axis = 0
+        const newTri = {
+          v: state.draftPoints.map(pt => {
+            const v3 = { x: 0, y: 0, z: 0 };
+            v3[axH] = pt.wx;
+            v3[axV] = pt.wy;
+            return v3;
+          }),
+          uv: [{ u: 8, v: 120 }, { u: 120, v: 120 }, { u: 64, v: 8 }]
+        };
+        state.triangles.push(newTri);
+        state.selectedTri = state.triangles.length - 1;
+        state.draftPoints = [];
+        state.draftView = null;
+        updateStats();
+        showToast(`Создан новый треугольник #${state.selectedTri}!`);
+      }
+      return;
+    }
+
+    // TOOL: SELECT / DRAG VERTEX OR TRIANGLE
+    // 1. Check vertices of currently selected triangle first
+    if (state.selectedTri >= 0 && state.triangles[state.selectedTri]) {
+      const tri = state.triangles[state.selectedTri];
+      for (let i = 0; i < 3; i++) {
+        const p = worldToView(view, tri.v[i][axH], tri.v[i][axV]);
+        if (Math.hypot(sx - p.sx, sy - p.sy) <= 11) {
+          state.drag = { type: 'vertex', view, triIdx: state.selectedTri, vertIdx: i };
+          return;
+        }
+      }
+    }
+
+    // 2. Check all vertices or triangle bodies
+    for (let t = state.triangles.length - 1; t >= 0; t--) {
+      const tri = state.triangles[t];
+      const pts = tri.v.map(v => worldToView(view, v[axH], v[axV]));
+      for (let i = 0; i < 3; i++) {
+        if (Math.hypot(sx - pts[i].sx, sy - pts[i].sy) <= 10) {
+          state.selectedTri = t;
+          updateStats();
+          state.drag = { type: 'vertex', view, triIdx: t, vertIdx: i };
+          return;
+        }
+      }
+      if (pointInTri2D(sx, sy, pts[0], pts[1], pts[2])) {
+        state.selectedTri = t;
+        updateStats();
+        const wStart = viewToWorld(view, sx, sy);
+        state.drag = {
+          type: 'tri',
+          view,
+          triIdx: t,
+          startW: wStart,
+          origVerts: tri.v.map(v => ({ ...v }))
+        };
+        return;
+      }
+    }
+  };
+
+  const onMove = (e) => {
+    if (!state.drag || !state.drag.view || state.drag.view.id !== view.id) return;
+    e.preventDefault();
+    const { sx, sy } = getPos(e);
+    const [axH, axV] = view.axes;
+    const wCurr = viewToWorld(view, sx, sy);
+    const tri = state.triangles[state.drag.triIdx];
+    if (!tri) return;
+
+    if (state.drag.type === 'vertex') {
+      tri.v[state.drag.vertIdx][axH] = snapToGrid(wCurr.wx);
+      tri.v[state.drag.vertIdx][axV] = snapToGrid(wCurr.wy);
+    } else if (state.drag.type === 'tri') {
+      const dx = snapToGrid(wCurr.wx - state.drag.startW.wx);
+      const dy = snapToGrid(wCurr.wy - state.drag.startW.wy);
+      for (let i = 0; i < 3; i++) {
+        tri.v[i][axH] = state.drag.origVerts[i][axH] + dx;
+        tri.v[i][axV] = state.drag.origVerts[i][axV] + dy;
+      }
+    }
+  };
+
+  const onUp = () => {
+    if (state.drag && state.drag.view && state.drag.view.id === view.id) {
+      state.drag = null;
+    }
+  };
+
+  // Mouse wheel scales selected triangle directly on the grid
+  view.canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    scaleSelectedTriangle(e.deltaY < 0 ? 1.08 : 0.92);
+  }, { passive: false });
+
+  view.canvas.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+
+  view.canvas.addEventListener('touchstart', onDown, { passive: false });
+  window.addEventListener('touchmove', onMove, { passive: false });
+  window.addEventListener('touchend', onUp);
+});
+
+// ==========================================
+// 7. SECTION 4: UV EDITOR & 128x128 TEXTURE VIEW
+// ==========================================
+const uvCanvas = document.getElementById('canvas-uv');
+const uvCtx = uvCanvas.getContext('2d');
+const uvWrap = document.getElementById('wrap-uv');
+
+function getUVRect() {
+  const pad = 14;
+  const size = Math.max(64, Math.min(uvCanvas.width, uvCanvas.height) - pad * 2);
+  const ox = Math.floor((uvCanvas.width - size) / 2);
+  const oy = Math.floor((uvCanvas.height - size) / 2);
+  return { ox, oy, size };
+}
+
+function renderUVEditor() {
+  const w = uvCanvas.width;
+  const h = uvCanvas.height;
+  uvCtx.fillStyle = '#0c0e13';
+  uvCtx.fillRect(0, 0, w, h);
+
+  const { ox, oy, size } = getUVRect();
+  uvCtx.imageSmoothingEnabled = false;
+  uvCtx.drawImage(texCanvas, ox, oy, size, size);
+
+  // Subtle 16x16 texel grid over texture
+  uvCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+  uvCtx.lineWidth = 1;
+  const step = size / 8;
+  uvCtx.beginPath();
+  for (let i = 0; i <= 8; i++) {
+    uvCtx.moveTo(ox + i * step, oy);
+    uvCtx.lineTo(ox + i * step, oy + size);
+    uvCtx.moveTo(ox, oy + i * step);
+    uvCtx.lineTo(ox + size, oy + i * step);
+  }
+  uvCtx.stroke();
+
+  // Draw all UV triangles dimly, and selected UV triangle brightly
+  state.triangles.forEach((tri, idx) => {
+    const isSel = idx === state.selectedTri;
+    const pts = tri.uv.map(pt => ({
+      sx: ox + (pt.u / TEX_SIZE) * size,
+      sy: oy + (pt.v / TEX_SIZE) * size
+    }));
+
+    uvCtx.beginPath();
+    uvCtx.moveTo(pts[0].sx, pts[0].sy);
+    uvCtx.lineTo(pts[1].sx, pts[1].sy);
+    uvCtx.lineTo(pts[2].sx, pts[2].sy);
+    uvCtx.closePath();
+
+    if (isSel) {
+      uvCtx.fillStyle = 'rgba(250, 204, 21, 0.2)';
+      uvCtx.fill();
+      uvCtx.strokeStyle = '#facc15';
+      uvCtx.lineWidth = 2;
+      uvCtx.stroke();
+
+      pts.forEach((p, vIdx) => {
+        uvCtx.beginPath();
+        uvCtx.arc(p.sx, p.sy, 6, 0, Math.PI * 2);
+        uvCtx.fillStyle = ['#f43f5e', '#10b981', '#3b82f6'][vIdx];
+        uvCtx.fill();
+        uvCtx.strokeStyle = '#ffffff';
+        uvCtx.lineWidth = 1.5;
+        uvCtx.stroke();
+      });
+    } else {
+      uvCtx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      uvCtx.lineWidth = 1;
+      uvCtx.stroke();
+    }
+  });
+}
+
+// Drag UV vertices
+(() => {
+  const getUVPos = (e) => {
+    const rect = uvCanvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      sx: (clientX - rect.left) * (uvCanvas.width / rect.width),
+      sy: (clientY - rect.top) * (uvCanvas.height / rect.height)
+    };
+  };
+
+  const onDown = (e) => {
+    const tri = state.triangles[state.selectedTri];
+    if (!tri) return;
+    const { sx, sy } = getUVPos(e);
+    const { ox, oy, size } = getUVRect();
+    for (let i = 0; i < 3; i++) {
+      const px = ox + (tri.uv[i].u / TEX_SIZE) * size;
+      const py = oy + (tri.uv[i].v / TEX_SIZE) * size;
+      if (Math.hypot(sx - px, sy - py) <= 12) {
+        e.preventDefault();
+        state.drag = { type: 'uv', triIdx: state.selectedTri, vertIdx: i };
+        return;
+      }
+    }
+  };
+
+  const onMove = (e) => {
+    if (!state.drag || state.drag.type !== 'uv') return;
+    e.preventDefault();
+    const tri = state.triangles[state.drag.triIdx];
+    if (!tri) return;
+    const { sx, sy } = getUVPos(e);
+    const { ox, oy, size } = getUVRect();
+    const u = clamp(Math.round(((sx - ox) / size) * TEX_SIZE), 0, TEX_SIZE - 1);
+    const v = clamp(Math.round(((sy - oy) / size) * TEX_SIZE), 0, TEX_SIZE - 1);
+    tri.uv[state.drag.vertIdx] = { u, v };
+  };
+
+  const onUp = () => {
+    if (state.drag && state.drag.type === 'uv') state.drag = null;
+  };
+
+  uvCanvas.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  uvCanvas.addEventListener('touchstart', onDown, { passive: false });
+  window.addEventListener('touchmove', onMove, { passive: false });
+  window.addEventListener('touchend', onUp);
+})();
+
+// ==========================================
+// 8. SECTION 5: PS1 3D VIEWPORT WITH GTE WOBBLE ("Дрожащая картинка")
+// ==========================================
+const view3dCanvas = document.getElementById('canvas-3d');
+const ctx3d = view3dCanvas.getContext('2d');
+const wrap3d = document.getElementById('wrap-3d');
+
+// Offscreen low-res framebuffer to replicate authentic PS1 320x240 / 256x192 rasterization
+const ps1Buffer = document.createElement('canvas');
+const ps1Ctx = ps1Buffer.getContext('2d');
+
+// Software affine-textured triangle rasterizer with Z-buffer (PS1 GTE style!)
+function renderPS1Viewport(time) {
+  const cw = view3dCanvas.width;
+  const ch = view3dCanvas.height;
+  if (cw === 0 || ch === 0) return;
+
+  if (state.autoRotate && (!state.drag || state.drag.type !== 'orbit')) {
+    state.camYaw += 0.012;
+  }
+
+  // Resolution of virtual PS1 framebuffer
+  const resX = state.jitterEnabled ? state.jitterResX : Math.min(480, cw);
+  const aspect = ch / cw;
+  const resY = Math.max(96, Math.round(resX * aspect));
+
+  if (ps1Buffer.width !== resX || ps1Buffer.height !== resY) {
+    ps1Buffer.width = resX;
+    ps1Buffer.height = resY;
+  }
+
+  const frame = ps1Ctx.createImageData(resX, resY);
+  const fData = frame.data;
+  const zBuf = new Float32Array(resX * resY);
+  zBuf.fill(Infinity);
+
+  // Fill dark PS1 BIOS / void background with subtle horizontal scanline tint
+  for (let y = 0; y < resY; y++) {
+    const shade = (y % 2 === 0) ? 14 : 18;
+    for (let x = 0; x < resX; x++) {
+      const idx = (y * resX + x) * 4;
+      fData[idx] = shade;
+      fData[idx + 1] = shade + 3;
+      fData[idx + 2] = shade + 9;
+      fData[idx + 3] = 255;
+    }
+  }
+
+  // Camera transform matrices
+  const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+  const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
+  const fov = resX * 0.95;
+
+  // Micro-jitter phase simulating PS1 fixed-point GTE rounding instability
+  const microShakeX = state.jitterEnabled ? Math.sin(time * 0.035) * 0.48 : 0;
+  const microShakeY = state.jitterEnabled ? Math.cos(time * 0.043) * 0.48 : 0;
+
+  const projectVertex = (v) => {
+    // Rotate around Y (yaw)
+    const x1 = v.x * cosY - v.z * sinY;
+    const z1 = v.x * sinY + v.z * cosY;
+    // Rotate around X (pitch)
+    const y2 = v.y * cosP - z1 * sinP;
+    const z2 = v.y * sinP + z1 * cosP + state.camDist;
+
+    const zSafe = Math.max(20, z2);
+    let sx = (x1 / zSafe) * fov + resX / 2;
+    let sy = (-y2 / zSafe) * fov + resY / 2;
+
+    if (state.jitterEnabled) {
+      // PS1 GTE has no sub-pixel precision: vertices violently snap to integer pixels!
+      sx = Math.round(sx + microShakeX);
+      sy = Math.round(sy + microShakeY);
+    }
+    return { sx, sy, z: zSafe };
+  };
+
+  const texData = texImageData ? texImageData.data : null;
+
+  // Rasterize each triangle with affine UV interpolation (no perspective correction = classic PS1 warp!)
+  state.triangles.forEach((tri, tIdx) => {
+    const p0 = projectVertex(tri.v[0]);
+    const p1 = projectVertex(tri.v[1]);
+    const p2 = projectVertex(tri.v[2]);
+
+    const uv0 = tri.uv[0], uv1 = tri.uv[1], uv2 = tri.uv[2];
+
+    // Bounding box in screen space
+    const minX = Math.max(0, Math.floor(Math.min(p0.sx, p1.sx, p2.sx)));
+    const maxX = Math.min(resX - 1, Math.ceil(Math.max(p0.sx, p1.sx, p2.sx)));
+    const minY = Math.max(0, Math.floor(Math.min(p0.sy, p1.sy, p2.sy)));
+    const maxY = Math.min(resY - 1, Math.ceil(Math.max(p0.sy, p1.sy, p2.sy)));
+
+    const denom = (p1.sy - p2.sy) * (p0.sx - p2.sx) + (p2.sx - p1.sx) * (p0.sy - p2.sy);
+    if (Math.abs(denom) < 0.001) return;
+    const invDenom = 1 / denom;
+
+    // Simple directional lighting per triangle normal for 3D depth readability
+    const ux = tri.v[1].x - tri.v[0].x, uy = tri.v[1].y - tri.v[0].y, uz = tri.v[1].z - tri.v[0].z;
+    const vx = tri.v[2].x - tri.v[0].x, vy = tri.v[2].y - tri.v[0].y, vz = tri.v[2].z - tri.v[0].z;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    nx /= nLen; ny /= nLen; nz /= nLen;
+    const light = 0.65 + 0.35 * Math.abs(nx * 0.4 + ny * 0.8 + nz * 0.4);
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const w0 = ((p1.sy - p2.sy) * (x - p2.sx) + (p2.sx - p1.sx) * (y - p2.sy)) * invDenom;
+        const w1 = ((p2.sy - p0.sy) * (x - p2.sx) + (p0.sx - p2.sx) * (y - p2.sy)) * invDenom;
+        const w2 = 1 - w0 - w1;
+
+        if (w0 >= 0 && w1 >= 0 && w2 >= 0) {
+          const z = w0 * p0.z + w1 * p1.z + w2 * p2.z;
+          const pixIdx = y * resX + x;
+          if (z < zBuf[pixIdx]) {
+            zBuf[pixIdx] = z;
+
+            // Affine texture mapping (linear interpolation in screen space without 1/z division!)
+            const u = clamp(Math.round(w0 * uv0.u + w1 * uv1.u + w2 * uv2.u), 0, TEX_SIZE - 1);
+            const v = clamp(Math.round(w0 * uv0.v + w1 * uv1.v + w2 * uv2.v), 0, TEX_SIZE - 1);
+
+            const outIdx = pixIdx * 4;
+            if (texData) {
+              const tOff = (v * TEX_SIZE + u) * 4;
+              fData[outIdx]     = Math.min(255, texData[tOff] * light);
+              fData[outIdx + 1] = Math.min(255, texData[tOff + 1] * light);
+              fData[outIdx + 2] = Math.min(255, texData[tOff + 2] * light);
+              fData[outIdx + 3] = 255;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  ps1Ctx.putImageData(frame, 0, 0);
+
+  // Optional crisp wireframe overlay on the PS1 buffer
+  if (state.showWireframe) {
+    state.triangles.forEach((tri, idx) => {
+      const p0 = projectVertex(tri.v[0]);
+      const p1 = projectVertex(tri.v[1]);
+      const p2 = projectVertex(tri.v[2]);
+      ps1Ctx.beginPath();
+      ps1Ctx.moveTo(p0.sx, p0.sy);
+      ps1Ctx.lineTo(p1.sx, p1.sy);
+      ps1Ctx.lineTo(p2.sx, p2.sy);
+      ps1Ctx.closePath();
+      ps1Ctx.strokeStyle = idx === state.selectedTri ? 'rgba(250, 204, 21, 0.85)' : 'rgba(255, 255, 255, 0.18)';
+      ps1Ctx.lineWidth = 1;
+      ps1Ctx.stroke();
+    });
+  }
+
+  // Blit low-res PS1 buffer onto the main viewport canvas with nearest-neighbor scaling
+  ctx3d.imageSmoothingEnabled = false;
+  ctx3d.clearRect(0, 0, cw, ch);
+  ctx3d.drawImage(ps1Buffer, 0, 0, cw, ch);
+}
+
+// 3D Viewport orbit & zoom controls
+(() => {
+  const onDown = (e) => {
+    e.preventDefault();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    state.drag = {
+      type: 'orbit',
+      startX: clientX,
+      startY: clientY,
+      origYaw: state.camYaw,
+      origPitch: state.camPitch
+    };
+  };
+  const onMove = (e) => {
+    if (!state.drag || state.drag.type !== 'orbit') return;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    state.camYaw = state.drag.origYaw + (clientX - state.drag.startX) * 0.01;
+    state.camPitch = clamp(state.drag.origPitch + (clientY - state.drag.startY) * 0.01, -1.45, 1.45);
+  };
+  const onUp = () => {
+    if (state.drag && state.drag.type === 'orbit') state.drag = null;
+  };
+
+  view3dCanvas.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  view3dCanvas.addEventListener('touchstart', onDown, { passive: false });
+  window.addEventListener('touchmove', onMove, { passive: false });
+  window.addEventListener('touchend', onUp);
+
+  view3dCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    state.camDist = clamp(state.camDist + e.deltaY * 0.25, 140, 700);
+  }, { passive: false });
+})();
+
+// Viewport UI toggles
+document.getElementById('chk-jitter').addEventListener('change', (e) => {
+  state.jitterEnabled = e.target.checked;
+  document.getElementById('hud-res').textContent = state.jitterEnabled
+    ? `${state.jitterResX}×${Math.round(state.jitterResX * 0.75)}`
+    : 'OFF';
+});
+
+document.getElementById('jitter-level').addEventListener('change', (e) => {
+  state.jitterResX = parseInt(e.target.value, 10);
+  document.getElementById('hud-res').textContent = `${state.jitterResX}×${Math.round(state.jitterResX * 0.75)}`;
+});
+
+document.getElementById('chk-wireframe').addEventListener('change', (e) => {
+  state.showWireframe = e.target.checked;
+});
+
+document.getElementById('chk-autorotate').addEventListener('change', (e) => {
+  state.autoRotate = e.target.checked;
+});
+
+// ==========================================
+// 9. EXPORT TO PLAYSTATION 1 C HEADER (.H)
+// ==========================================
+function generatePS1HeaderCode() {
+  const triCount = state.triangles.length;
+  let code = `/* ==========================================================================\n`;
+  code += ` * PlayStation 1 (PSX / PsyQ / PSn00bSDK) 3D Model + Embedded 128x128 Texture\n`;
+  code += ` * Generated by PSXCAD 1.0 | Triangles: ${triCount} | Texture: 128x128 RGB555\n`;
+  code += ` * ========================================================================== */\n\n`;
+  code += `#ifndef PSX_MODEL_H\n#define PSX_MODEL_H\n\n`;
+  code += `#include <stdint.h>\n\n`;
+  code += `typedef struct { int16_t vx, vy, vz, pad; } PSX_SVECTOR;\n`;
+  code += `typedef struct { uint8_t u, v; } PSX_UV;\n`;
+  code += `typedef struct { PSX_SVECTOR v[3]; PSX_UV uv[3]; } PSX_POLY_FT3;\n\n`;
+  code += `#define MODEL_TRI_COUNT ${triCount}\n`;
+  code += `#define MODEL_TEX_WIDTH 128\n`;
+  code += `#define MODEL_TEX_HEIGHT 128\n`;
+  code += `#define MODEL_TEX_BPP 15 /* 15-bit RGB555 direct VRAM format */\n\n`;
+
+  // Geometry + UV array
+  code += `static const PSX_POLY_FT3 model_triangles[MODEL_TRI_COUNT] = {\n`;
+  state.triangles.forEach((tri, idx) => {
+    const vStr = tri.v.map(p => `{${Math.round(p.x)}, ${Math.round(-p.y)}, ${Math.round(p.z)}, 0}`).join(', ');
+    const uvStr = tri.uv.map(u => `{${u.u}, ${u.v}}`).join(', ');
+    code += `    /* Tri #${idx} */ { { ${vStr} }, { ${uvStr} } }${idx < triCount - 1 ? ',' : ''}\n`;
+  });
+  if (triCount === 0) {
+    code += `    { { {0,0,0,0}, {0,0,0,0}, {0,0,0,0} }, { {0,0}, {0,0}, {0,0} } }\n`;
+  }
+  code += `};\n\n`;
+
+  // 128x128 15-bit RGB555 texture pixel data (16384 uint16_t values)
+  code += `/* Embedded 128x128 15-bit RGB555 VRAM Texture Data (16384 pixels = 32 KB) */\n`;
+  code += `/* Ready for LoadImage(&rect, (uint32_t*)model_texture_128x128) on PS1 */\n`;
+  code += `static const uint16_t model_texture_128x128[128 * 128] = {\n`;
+  const d = texImageData.data;
+  let row = '    ';
+  for (let i = 0; i < 128 * 128; i++) {
+    const r5 = (d[i * 4] >> 3) & 0x1F;
+    const g5 = (d[i * 4 + 1] >> 3) & 0x1F;
+    const b5 = (d[i * 4 + 2] >> 3) & 0x1F;
+    const rgb555 = (b5 << 10) | (g5 << 5) | r5;
+    row += `0x${rgb555.toString(16).padStart(4, '0')}`;
+    if (i < 128 * 128 - 1) row += ', ';
+    if ((i + 1) % 16 === 0) {
+      code += row + '\n';
+      row = '    ';
+    }
+  }
+  code += `};\n\n`;
+  code += `/* Complete PS1 TIM (16-bit Direct) Image Buffer ready for LoadTIM() */\n`;
+  code += `static const uint32_t model_tim_header[5] = {\n`;
+  code += `    0x00000010, /* TIM ID */\n`;
+  code += `    0x00000002, /* Flag: 16-bit RGB555, no CLUT */\n`;
+  code += `    0x0000800C, /* Pixel block size in bytes (32768 + 12) */\n`;
+  code += `    0x00000140, /* VRAM X=320, Y=0 (TPage 5) */\n`;
+  code += `    0x00800080  /* Width=128, Height=128 */\n`;
+  code += `};\n\n#endif /* PSX_MODEL_H */\n`;
+  return code;
+}
+
+const exportModal = document.getElementById('export-modal');
+document.getElementById('btn-export-h').addEventListener('click', () => {
+  const code = generatePS1HeaderCode();
+  document.getElementById('export-code-preview').textContent = code;
+  exportModal.classList.remove('hidden');
+  exportModal.classList.add('flex');
+});
+
+document.getElementById('close-modal').addEventListener('click', () => {
+  exportModal.classList.add('hidden');
+  exportModal.classList.remove('flex');
+});
+
+document.getElementById('btn-copy-h').addEventListener('click', () => {
+  const text = document.getElementById('export-code-preview').textContent;
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  document.body.removeChild(ta);
+  showToast('Код model.h скопирован в буфер обмена!');
+});
+
+document.getElementById('btn-download-h').addEventListener('click', () => {
+  const text = document.getElementById('export-code-preview').textContent;
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'model.h';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Файл model.h успешно скачан!');
+});
+
+// ==========================================
+// 10. RESPONSIVE CANVAS RESIZING & MAIN LOOP
+// ==========================================
+function resizeAllCanvases() {
+  orthoViews.forEach(v => {
+    v.canvas.width = v.wrap.clientWidth;
+    v.canvas.height = v.wrap.clientHeight;
+  });
+  uvCanvas.width = uvWrap.clientWidth;
+  uvCanvas.height = uvWrap.clientHeight;
+  view3dCanvas.width = wrap3d.clientWidth;
+  view3dCanvas.height = wrap3d.clientHeight;
+}
+
+window.addEventListener('resize', resizeAllCanvases);
+
+function mainLoop(time) {
+  orthoViews.forEach(renderOrthoView);
+  renderUVEditor();
+  renderPS1Viewport(time);
+  requestAnimationFrame(mainLoop);
+}
+
+window.onload = function () {
+  loadPreset('lara');
+  resizeAllCanvases();
+  requestAnimationFrame(mainLoop);
+};
+</script>
+</body>
+</html>
